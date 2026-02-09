@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Hệ Thống Quản Lý In Ấn - Chuyên Nghiệp</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Arial, sans-serif; background-color: #f0f2f5; padding: 20px; }
+        .container { max-width: 1100px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h2 { color: #1a2a6c; text-align: center; }
+        
+        .form-group { display: grid; grid-template-columns: 2fr 1.5fr 1fr 1fr; gap: 10px; margin-bottom: 25px; border-bottom: 2px solid #eee; padding-bottom: 20px; }
+        input, select, button { padding: 12px; border: 1px solid #ccc; border-radius: 6px; }
+        
+        .filter-group { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; background: #f9f9f9; padding: 15px; border-radius: 8px; align-items: center; }
+        .filter-group input[type="text"] { flex: 2; min-width: 200px; }
+        .filter-date { display: flex; align-items: center; gap: 5px; }
+
+        .btn-add { background-color: #2ecc71; color: white; border: none; font-weight: bold; cursor: pointer; }
+        .btn-excel { background-color: #27ae60; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; }
+        .btn-delete { background-color: #ff7675; color: white; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border-bottom: 1px solid #eee; padding: 12px; text-align: left; font-size: 14px; }
+        th { background-color: #34495e; color: white; }
+
+        .status { cursor: pointer; padding: 5px 10px; border-radius: 4px; font-size: 11px; font-weight: bold; display: inline-block; min-width: 90px; text-align: center; }
+        .paid { background-color: #d1f7d1; color: #27ae60; }
+        .unpaid { background-color: #ffdada; color: #e74c3c; }
+
+        .total-section { margin-top: 20px; padding: 15px; background: #dfe6e9; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; }
+        .total-amount { font-size: 20px; color: #d35400; font-weight: bold; }
+    </style>
+</head>
+<body onload="loadData()">
+
+<div class="container">
+    <h2>Quản Lý Đơn Hàng In Ấn & Quảng Cáo HUY CẨN</h2>
+    
+    <div class="form-group">
+        <input type="text" id="customerName" placeholder="Tên khách hàng...">
+        <select id="serviceType">
+            <option value="In Bạt">In Bạt</option>
+	    <option value="In Decal">In Decal</option>
+            <option value="Cắt Decal">Cắt Decal</option>
+            <option value="Biển Quảng Cáo">Biển Quảng Cáo</option>
+            <option value="Chữ Nổi">Chữ Nổi</option>
+        </select>
+        <input type="number" id="price" placeholder="Số tiền (VNĐ)...">
+        <button class="btn-add" onclick="addOrder()">Thêm Đơn Hàng</button>
+    </div>
+
+    <div class="filter-group">
+        <input type="text" id="searchInput" onkeyup="renderTable()" placeholder="🔍 Tìm khách hàng...">
+        <div class="filter-date">
+            <span>Từ:</span> <input type="date" id="dateFrom" onchange="renderTable()">
+            <span>Đến:</span> <input type="date" id="dateTo" onchange="renderTable()">
+        </div>
+        <select id="filterStatus" onchange="renderTable()">
+            <option value="all">Tất cả trạng thái</option>
+            <option value="paid">Đã thanh toán</option>
+            <option value="unpaid">Chưa thanh toán</option>
+        </select>
+        <button class="btn-excel" onclick="exportToExcel()">📊 Xuất Excel</button>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Ngày Đặt</th>
+                <th>Khách Hàng</th>
+                <th>Dịch Vụ</th>
+                <th>Đơn Giá</th>
+                <th>Trạng Thái</th>
+                <th>Thao Tác</th>
+            </tr>
+        </thead>
+        <tbody id="orderList"></tbody>
+    </table>
+
+    <div class="total-section">
+        <span>Ghi chú: Dữ liệu tự động lưu trên trình duyệt này.</span>
+        <div>Tổng doanh số (đang lọc): <span class="total-amount" id="totalDisplay">0</span> đ</div>
+    </div>
+</div>
+
+<script>
+    let orders = [];
+
+    function addOrder() {
+        const name = document.getElementById('customerName').value;
+        const service = document.getElementById('serviceType').value;
+        const price = document.getElementById('price').value;
+
+        if (!name || !price) { alert("Vui lòng nhập đủ thông tin!"); return; }
+
+        const newOrder = {
+            id: Date.now(),
+            date: new Date().toISOString().split('T')[0], // Lưu dạng YYYY-MM-DD
+            customer: name,
+            service: service,
+            amount: parseInt(price),
+            status: 'unpaid'
+        };
+
+        orders.push(newOrder);
+        saveData();
+        renderTable();
+        
+        document.getElementById('customerName').value = "";
+        document.getElementById('price').value = "";
+    }
+
+    function toggleStatus(id) {
+        orders = orders.map(o => o.id === id ? {...o, status: o.status === 'unpaid' ? 'paid' : 'unpaid'} : o);
+        saveData();
+        renderTable();
+    }
+
+    function deleteOrder(id) {
+        if(confirm("Xóa đơn này?")) {
+            orders = orders.filter(o => o.id !== id);
+            saveData();
+            renderTable();
+        }
+    }
+
+    function saveData() { localStorage.setItem('ordersAdDataV3', JSON.stringify(orders)); }
+
+    function loadData() {
+        const data = localStorage.getItem('ordersAdDataV3');
+        if (data) { orders = JSON.parse(data); renderTable(); }
+    }
+
+    function renderTable() {
+        const list = document.getElementById('orderList');
+        const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+        const filterValue = document.getElementById('filterStatus').value;
+        const dateFrom = document.getElementById('dateFrom').value;
+        const dateTo = document.getElementById('dateTo').value;
+        
+        list.innerHTML = "";
+        let total = 0;
+
+        const filteredOrders = orders.filter(order => {
+            const matchName = order.customer.toLowerCase().includes(searchTerm);
+            const matchStatus = (filterValue === 'all') || (order.status === filterValue);
+            
+            // Lọc theo ngày
+            let matchDate = true;
+            if (dateFrom && order.date < dateFrom) matchDate = false;
+            if (dateTo && order.date > dateTo) matchDate = false;
+
+            return matchName && matchStatus && matchDate;
+        });
+
+        // Sắp xếp ngày mới nhất lên đầu
+        filteredOrders.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+        filteredOrders.forEach(order => {
+            total += order.amount;
+            const statusText = order.status === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán';
+            const statusClass = order.status === 'paid' ? 'paid' : 'unpaid';
+
+            list.innerHTML += `
+                <tr>
+                    <td>${order.date.split('-').reverse().join('/')}</td>
+                    <td><b>${order.customer}</b></td>
+                    <td>${order.service}</td>
+                    <td>${order.amount.toLocaleString()} đ</td>
+                    <td><span class="status ${statusClass}" onclick="toggleStatus(${order.id})">${statusText}</span></td>
+                    <td><button class="btn-delete" onclick="deleteOrder(${order.id})">Xóa</button></td>
+                </tr>
+            `;
+        });
+        document.getElementById('totalDisplay').innerText = total.toLocaleString();
+    }
+
+    function exportToExcel() {
+        if (orders.length === 0) return;
+        const excelData = orders.map(o => ({
+            "Ngày Đặt": o.date,
+            "Khách Hàng": o.customer,
+            "Dịch Vụ": o.service,
+            "Số Tiền": o.amount,
+            "Trạng Thái": o.status === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán'
+        }));
+        const ws = XLSX.utils.json_to_sheet(excelData);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Doanh Thu");
+        XLSX.writeFile(wb, "Bao_Cao_Quang_Cao.xlsx");
+    }
+</script>
+
+</body>
+</html>
